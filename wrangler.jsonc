@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "starflow",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "starflow-db",
+      "database_id": "ce6f7b00-a0fd-4c40-8fcf-c1c6f3348954",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["0 0 * * *"] }
+}
