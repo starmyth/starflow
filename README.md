@@ -70,6 +70,12 @@ npx wrangler secret put GITHUB_CLIENT_SECRET
 
 请勿将密钥、登录令牌、本地数据库或 Wrangler 状态提交到 Git。变更数据库结构时，在 `migrations/` 中追加新编号的 SQL，保留已应用的迁移。
 
+### 自动发布
+
+正式站通过 Cloudflare Workers Builds 连接 `main` 分支，构建命令为 `npm run build`，部署命令为 `npx wrangler deploy`。Fork 后需要在自己的 Cloudflare 账户中单独连接仓库。
+
+推送前请先运行 `npm run check` 和 `npm test`。自动发布命令不执行数据库迁移。如果新版依赖新表或新列，请在合并前确认目标数据库并运行 `npm run db:remote`，保证变更兼容当前运行的版本。
+
 ## 数据口径
 
 - `lib/provider.ts` 读取 GitHub Trending 综合榜及 Python、TypeScript、C++、Rust、JavaScript、Go 和 Java 分榜，按仓库全名去重。排名覆盖收录范围，GitHub 原始采样时间可能与北京时间不同。
