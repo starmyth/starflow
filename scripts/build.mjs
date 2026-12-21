@@ -12,4 +12,9 @@ const output=Object.keys(built.metafile.outputs)
 const file=ext=>basename(output.find(k=>k.endsWith(ext)))
 const html=(await readFile('app/index.html','utf8')).replace('__MAIN__',file('.js')).replace('__CSS__',file('.css'))
 await writeFile('dist/index.html',html)
+// Let maintainers match a Workers Builds release to its public Git commit.
+const commit=process.env.WORKERS_CI_COMMIT_SHA
+if(commit && /^[a-f0-9]{40}$/i.test(commit)){
+  await writeFile('dist/version.json',JSON.stringify({commit})+'\n')
+}
 console.log(output.join(', '))
