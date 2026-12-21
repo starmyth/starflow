@@ -1,3 +1,4 @@
+import {accounts} from './account'
 import {WorkerEntrypoint} from 'cloudflare:workers'
 import {read, update} from '../lib/boards'
 import {fetchGroup, type FetchGroup} from '../lib/provider'
@@ -38,6 +39,9 @@ async function board(req:Request, url:URL, ctx:ExecutionContext) {
 export default {
   async fetch(request:Request,_env:Cloudflare.Env,ctx:ExecutionContext):Promise<Response>{
     const url=new URL(request.url)
+    if(url.pathname.startsWith('/auth/')||url.pathname==='/api/me'||url.pathname==='/api/favorites'){
+      try{return await accounts(request,_env,url)}catch{return Response.json({error:503},{status:503,headers:{'Cache-Control':'private, no-store'}})}
+    }
     try {
       if(url.pathname==='/api/board')return await board(request,url,ctx)
       if(request.method!=='GET')return error(405)
@@ -50,6 +54,7 @@ export default {
     }
   },
   async scheduled(_event:ScheduledController,_env:Cloudflare.Env,ctx:ExecutionContext) {
+    ctx.waitUntil(_env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(Date.now()).run())
     const result=await update(true, reader(ctx))
     if(result.errors?.length) {
       console.warn('Unavailable feeds',result.errors)

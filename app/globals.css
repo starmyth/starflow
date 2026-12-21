@@ -337,3 +337,40 @@ summary{cursor:pointer;font-weight:500}
 
 .startup{display:grid;min-height:70vh;place-items:center;align-content:center;gap:14px;font-weight:700;font-size:1.35rem}
 .startup p,.startup button{font-size:1rem;font-weight:400}
+.accountButton,.githubLogin{font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;padding:0 14px;background:#222638;color:white;font-weight:600;font-size:.9rem;min-height:38px;flex:none}
+.accountButton span{max-width:108px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.accountButton{margin-left:4px}
+.dark .accountButton,.dark .githubLogin{background:#f5f6ff;color:#1b2037}
+.accountButton:hover,.githubLogin:hover{background:var(--accent);color:var(--panel);text-decoration:none}
+.accountButton.signed{background:var(--tint);color:var(--accent)}
+.accountPanel{padding-top:6px}
+.accountBadge{height:48px;width:48px;border-radius:14px;display:grid;place-items:center;background:var(--tint);color:var(--accent);margin-bottom:17px}
+.accountPanel h2{display:block;overflow-wrap:anywhere;font-size:1.35rem}
+.accountPanel .privacy{font-size:.875rem;border-top:1px solid var(--line);margin:12px 0 0;padding-top:16px}
+.accountPanel .githubLogin{width:100%;margin-top:12px;min-height:46px;font-size:1rem}
+.accountPanel .continueGuest{min-height:44px;width:100%;color:var(--sub);font-size:.92rem;margin-top:4px}
+.mergeBox{border-radius:12px;padding:17px;background:var(--muted);margin-top:16px;border:1px solid var(--line)}
+.mergeBox h3{margin:0}
+.mergeBox h3+p,.mergeBox summary,.mergeBox li{font-size:.9rem;overflow-wrap:anywhere}
+.mergeBox ul{margin:10px 0 0;padding-left:20px;max-height:160px;overflow:auto}
+.mergeBox .dialogFoot{margin-top:16px;flex-wrap:wrap}
+.mergeBox button{padding:10px 14px}
+.accountSync,.syncBar,.footerLinks{display:flex;align-items:center;gap:12px}
+.accountSync{justify-content:space-between;margin:18px 0 6px}
+.accountSync button,.syncBar button{min-height:38px;color:var(--accent);font-weight:550;font-size:.92rem}
+.accountSync button:last-child{color:var(--sub)}
+.accountPanel .syncError{color:var(--negative)}
+.syncBar{padding:15px 19px;background:var(--panel);border:1px solid var(--border);border-radius:13px;margin-top:18px;justify-content:space-between}
+.syncBar>div{display:flex;gap:5px 15px;flex-wrap:wrap;align-items:center}
+.syncBar strong{overflow-wrap:anywhere}
+.syncBar span{color:var(--sub);font-size:.92rem}
+.syncBar button{flex:none;background:var(--tint);border-radius:9px;padding:0 13px}
+.syncBar+.controls{margin-top:14px}
+.detailStatus{color:var(--accent);font-size:.9rem;margin-top:10px}
+.footerLinks{flex:none}
+@media(max-width:1160px){.headerWrap{gap:20px}.headerWrap nav{gap:18px}.accountButton span{max-width:92px}.search{width:192px}}
+@media(max-width:1010px){.headerWrap nav svg,.dataBtn{display:none}.search{width:158px}.headerWrap nav{gap:13px}.headerWrap{gap:15px}.accountButton{padding:0 9px}}
+@media(max-width:900px){.accountButton span{display:none}.accountButton{height:36px;width:36px;min-height:36px;padding:0;margin:0}.headerWrap .search{width:144px}.headerWrap .search kbd{display:none}}
+@media(max-width:720px){.accountButton{width:34px;min-height:34px;height:34px}.actions{gap:4px}.headerWrap .search{width:auto}.syncBar{padding:12px 14px;gap:10px}.syncBar span{font-size:.84rem}.syncBar button{font-size:.85rem;padding:0 10px}.syncBar strong{font-size:.95rem}.footerLinks{gap:9px}.footerLinks>a{white-space:nowrap}}
+@media(max-width:500px){footer{flex-wrap:wrap}.footerLinks{gap:18px}.headerWrap .search input{font-size:.81rem}.headerWrap .search{gap:5px;padding:0 7px}.headerWrap .search>svg{flex:none}.accountPanel h2{font-size:1.17rem}.mergeBox button{padding:8px 10px}}
+@media(max-width:370px){.headerWrap .brand{font-size:1.05rem;gap:2px}.headerWrap{column-gap:6px}.headerWrap .theme{width:24px}.search>svg{display:none}}

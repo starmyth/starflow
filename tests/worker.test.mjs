@@ -25,9 +25,9 @@ test('the Worker serves D1 history, limits refreshes and runs the daily job',asy
   }]}))
   t.after(()=>mf.dispose())
   const db=await mf.getD1Database('DB','starflow')
-  for(const name of ['0001_schema','0002_rankings','0003_history']){
+  for(const name of ['0001_schema','0002_rankings','0003_history','0004_accounts']){
     const sql=readFileSync('migrations/'+name+'.sql','utf8').replaceAll('--> statement-breakpoint','')
-    const stmts=name==='0001_schema'? sql.split(';'):sql.split('\n')
+    const stmts=name==='0001_schema'||name==='0004_accounts'? sql.split(';'):sql.split('\n')
     for(const stmt of stmts)if(stmt.trim())await db.prepare(stmt.trim()).run()
   }
   const origin='https://starflow.test'

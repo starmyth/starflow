@@ -2,6 +2,7 @@
   "name": "starflow",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "星流 · GitHub 开源风向榜",
   "type": "module",
   "engines": {

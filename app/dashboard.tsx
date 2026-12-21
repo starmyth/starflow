@@ -6,7 +6,9 @@ import {Avatar,Language,Mark,Details,About,Menu,Pager} from './widgets'
 import {describe} from '@/lib/describe'
 type View='home'|'saved'|'past'
 type Measure='stars'|'add'|'pct'|'forks'
-type Saved=Repo&{board:Board}
+import type {Saved} from '../lib/favorites'
+import {useFavorites} from './use-favorites'
+import {AccountButton,AccountPanel} from './account'
 const tabs=[['home','排行榜'],['saved','我的收藏'],['past','历史榜单']] as const
 const periods=['daily','weekly','monthly'] as const
 const size=12
@@ -30,7 +32,6 @@ export default function Dashboard({initial}:{initial:PageData}){
  const [period,setPeriod]=useState<Board>('daily')
  const [sort,setSort]=useState<Measure>('add')
  const [asc,setAsc]=useState(false)
- const [favorites,setFavorites]=useState<Saved[]>([])
  const [loading,setLoading]=useState(false)
  const [working,setWorking]=useState(false)
  const [fail,setFail]=useState(false)
@@ -55,6 +56,9 @@ export default function Dashboard({initial}:{initial:PageData}){
  const recorded=live.days
  const index=recorded.indexOf(day)
  const toast=useCallback((s:string)=>{clearTimeout(noticeId.current);tell(s);noticeId.current=setTimeout(()=>tell(''),3500)},[])
+ const account=useFavorites(toast,saved)
+ const {favorites}=account
+ useEffect(()=>{setDetail(undefined);setPage(1)},[account.user?.id])
  const sync=useCallback(async(manual=false)=>{
   if(pending.current)return
   pending.current=true
@@ -73,8 +77,6 @@ export default function Dashboard({initial}:{initial:PageData}){
  useEffect(()=>{
   try{
    setDark(localStorage.getItem('starflow.theme')==='dark')
-   const store=JSON.parse(localStorage.getItem('starflow.saved.v1')||'[]')
-   if(Array.isArray(store))setFavorites(store)
   }catch{}
   function shortcut(e:KeyboardEvent){
    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!document.querySelector('dialog[open]')&&document.activeElement!==input.current){e.preventDefault();input.current?.focus()}
@@ -107,9 +109,7 @@ export default function Dashboard({initial}:{initial:PageData}){
   setView(v)
  }
  function star(repo:Repo,b:Board){
-  const exists=favorites.some(r=>key(r)===key(repo))
-  const list=exists?favorites.filter(r=>key(r)!==key(repo)):[{...repo,board:b,snapshot:repo.snapshot||source.day},...favorites]
-  try{localStorage.setItem('starflow.saved.v1',JSON.stringify(list));setFavorites(list);toast(exists?'已取消收藏':'已加入我的收藏')}catch{toast('当前浏览器暂时无法保存收藏')}
+  account.toggle({...repo,board:b,snapshot:repo.snapshot||source.day})
  }
  function changeSort(m:Measure){setAsc(m===sort?!asc:false);setSort(m);setPage(1)}
  function theme(){setDark(!dark);try{localStorage.setItem('starflow.theme',!dark?'dark':'light')}catch{}}
@@ -145,6 +145,7 @@ export default function Dashboard({initial}:{initial:PageData}){
  <div className="actions"><div className="search"><Search size={18}/><input ref={input} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} placeholder="搜索仓库或作者" aria-label="搜索仓库或作者"/>{query?<button aria-label="清空搜索" onClick={()=>{setQuery('');setPage(1);input.current?.focus()}}><X size={16}/></button>:<kbd>/</kbd>}</div>
  <button className="square theme" title={dark?'切换浅色模式':'切换深色模式'} aria-label={dark?'切换浅色模式':'切换深色模式'} onClick={theme}>{dark?<Sun/>:<Moon/>}</button>
  <button className="square dataBtn" title="数据说明" aria-label="数据说明" onClick={()=>showAbout(true)}><Info/></button>
+ <AccountButton state={account}/>
  </div>
  </div></header>
  <main className="wrap">
@@ -152,12 +153,17 @@ export default function Dashboard({initial}:{initial:PageData}){
  <h1>{saved?'我的收藏':historical?'历史榜单':'GitHub 开源风向榜'}</h1>
  <p>{saved?'把值得持续关注的开源项目留在这里。':historical?'按日期回看已收录的 GitHub 热门项目。':'追踪全球热门仓库，发现增长最快的开源项目'}</p>
  <div className="meta" title="北京时间">
- {historical?<><CalendarDays size={16}/>{prettyDay(day)}</>:saved?<><Bookmark size={15}/>已收藏 {favorites.length} 个仓库 · 仅保存在当前浏览器</>:<>
+ {historical?<><CalendarDays size={16}/>{prettyDay(day)}</>:saved?<><Bookmark size={15}/>{account.ready?'已收藏 '+favorites.length+' 个仓库 · ':'正在读取收藏'}{account.ready&&(account.user?(account.offline?'离线，待同步':account.checking?'同步中':'账号收藏'):'仅保存在当前浏览器')}</>:<>
  <span className={'status '+((feedDown||isSnapshot(source)||displayDate<dailyKey())?'archive':'')}/>
  <span>{isSnapshot(source)||feedDown||displayDate<dailyKey()?'快照':'更新于'} {timeOf(source)}</span>
  <i/><button disabled={working} onClick={()=>sync(true)}><RefreshCw size={15} className={working?'spin':''}/>{working?'更新中':'刷新'}</button>{!visibleSaved&&source.source.startsWith('trending:')&&<><i className="scope"/><button className="scope" onClick={()=>showAbout(true)}>收录 {source.items.length} 个仓库<Info size={14}/></button></>}</>}
  </div>
  </section>
+ {saved&&account.ready&&<div className="syncBar">
+   <div><strong>{account.user?'@'+account.user.login:'游客收藏'}</strong>
+   <span>{!account.user?'登录后可在手机和电脑上同步收藏。':account.offline?'暂时无法同步，请重试。':account.candidates.length?'本机有 '+account.candidates.length+' 个游客收藏可合并。':'已开启跨设备同步'}</span></div>
+   <button onClick={()=>account.openAccount(true)}>{account.user?(account.candidates.length?'查看并合并':'管理账号'):'GitHub 登录'}</button>
+ </div>}
  {historical&&<div className="datesBar"><button className="square" disabled={index===recorded.length-1} onClick={()=>goDay(recorded[index+1])} aria-label="上一日"><ChevronLeft/></button><Menu value={day} change={goDay} label="选择快照日期" icon={<CalendarDays size={16}/>} options={recorded} kind="calendar"/><button className="square" disabled={index<=0} onClick={()=>goDay(recorded[index-1])} aria-label="下一日"><ChevronRight/></button><span>已收录 {recorded.length} 天</span></div>}
  <div ref={list} className="controls">
  {saved?<h2>已收藏的仓库</h2>:<div className="tabs">
@@ -199,17 +205,18 @@ export default function Dashboard({initial}:{initial:PageData}){
  <div className="ratio">
  {top?<><GitFork size={15}/>{r.forks==null?'—':number(r.forks)}</>:saved?pickDate(r.snapshot||source.day):<><span>{rate(r)}</span>{value!=null&&<div className="bar"><div style={{width:Math.max(0,value/highest)*100+'%'}}/></div>}</>}
  </div>
- <div className="book"><button className={'square save '+(has?'on':'')} aria-label={(has?'取消收藏 ':'收藏 ')+r.name} aria-pressed={has} title={has?'取消收藏':'收藏项目'} onClick={e=>{e.stopPropagation();star(r,boardFor)}}><Bookmark size={19} fill={has?'currentColor':'none'}/></button></div>
+ <div className="book"><button disabled={account.busy||!account.ready} className={'square save '+(has?'on':'')} aria-label={(has?'取消收藏 ':'收藏 ')+r.name} aria-pressed={has} title={has?'取消收藏':'收藏项目'} onClick={e=>{e.stopPropagation();star(r,boardFor)}}><Bookmark size={19} fill={has?'currentColor':'none'}/></button></div>
  </article>}):<div className="empty">
- {saved&&!favorites.length?<><Bookmark size={35}/><h3>还没有收藏的项目</h3><p>点击仓库右侧的书签，就能在这里找到它。</p><button className="primary" onClick={()=>navigate('home')}>浏览排行榜</button></>:<><Search size={30}/><h3>没有找到匹配的仓库</h3>
+ {saved&&!account.ready?<span className="spinner"/>:saved&&!favorites.length?<><Bookmark size={35}/><h3>还没有收藏的项目</h3><p>点击仓库右侧的书签，就能在这里找到它。</p><button className="primary" onClick={()=>navigate('home')}>浏览排行榜</button></>:<><Search size={30}/><h3>没有找到匹配的仓库</h3>
  <div className="alternatives">{q&&!saved&&other.map(o=><button className="basic" onClick={()=>mode(o.board,true)} key={o.board}>查看{o.board==='top'?'总星榜':names[o.board]+'涨星榜'}</button>)}
  <button className="basic" onClick={()=>{setQuery('');setLanguage('全部语言');setPage(1)}}>清空筛选</button></div></>}
  </div>}
  {!showLoading&&!!showRows.length&&<Pager count={filtered.length} size={size} page={current} change={n=>{setPage(n);list.current?.scrollIntoView({block:'start',behavior:'smooth'})}}/>}
  </section>
- <footer><div>{!saved&&row?<><a href={srcURL(row)} rel="noreferrer" target="_blank">{srcText(row)}</a> · {row.day} {top?'· 公开仓库前 100 名':'· 仅统计入选仓库'}</>:'StarFlow · 星流'}</div><button onClick={()=>showAbout(true)}><Info size={15}/>数据说明</button></footer>
+ <footer><div>{!saved&&row?<><a href={srcURL(row)} rel="noreferrer" target="_blank">{srcText(row)}</a> · {row.day} {top?'· 公开仓库前 100 名':'· 仅统计入选仓库'}</>:'StarFlow · 星流'}</div><div className="footerLinks"><a href="https://github.com/starmyth/starflow" target="_blank" rel="noreferrer">GitHub 源码</a><button onClick={()=>showAbout(true)}><Info size={15}/>数据说明</button></div></footer>
  </main>
- {detail&&<Details repo={detail.repo} row={detail.row} saved={isSaved(detail.repo)} save={()=>star(detail.repo,detail.row.board)} close={()=>setDetail(undefined)}/>}
+ {detail&&<Details busy={account.busy||!account.ready} notice={notice} repo={detail.repo} row={detail.row} saved={isSaved(detail.repo)} save={()=>star(detail.repo,detail.row.board)} close={()=>setDetail(undefined)}/>}
+ <AccountPanel state={account}/>
  {about&&<About row={source} close={()=>showAbout(false)}/>}
  {notice&&<div role="status" className="toast">{notice.includes('收藏')&&<Check size={17}/>}{notice}</div>}
  </div>

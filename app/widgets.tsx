@@ -88,7 +88,7 @@ function Chart({list,counts}:{list:Point[];counts:boolean}){
  <details><summary>查看逐日数据</summary><div className="values">{list.toReversed().map(([d,n])=><div key={d}><span>{d}</span><b>{number(n)}</b></div>)}</div></details>
  </div>
 }
-export function Details({repo,row,saved,save,close}:{repo:Repo;row:Row;saved:boolean;save:()=>void;close:()=>void}){
+export function Details({busy,notice,repo,row,saved,save,close}:{busy:boolean;notice:string;repo:Repo;row:Row;saved:boolean;save:()=>void;close:()=>void}){
  const [history,setHistory]=useState<{totals:Point[];points:Point[]}|null>(null)
  const [counts,setCounts]=useState(false)
  const day=repo.snapshot||row.day
@@ -110,7 +110,8 @@ export function Details({repo,row,saved,save,close}:{repo:Repo;row:Row;saved:boo
  </div>
  <div className="chartTitle"><h3>Star 变化</h3>{!!history?.points.length && history.totals.length>1&&<div className="segments"><button className={!counts?'active':''} onClick={()=>setCounts(false)}>每日新增</button><button className={counts?'active':''} onClick={()=>setCounts(true)}>累计快照</button></div>}</div>
  {!history?<div className="loading"><span className="spinner"/>正在读取历史数据</div>:series&&series.length>(counts?1:0)?<><Chart key={String(counts)} list={series} counts={counts}/><span className="hint">{counts?'仅显示收录该仓库的快照日期。':'GitHub 星标历史中的每日计数，最多展示最近 30 个完整日。'}</span></>:<p className="waiting">暂时没有足够的历史记录。积累两天快照后即可查看累计趋势。</p>}
- <div className="dialogFoot"><button className={'basic '+(saved?'chosen':'')} onClick={save}><Bookmark size={17} fill={saved?'currentColor':'none'}/>{saved?'已收藏':'收藏项目'}</button><a className="primary" href={'https://github.com/'+repo.name} target="_blank" rel="noreferrer">在 GitHub 打开</a></div>
+ {notice&&<div role="status" className="detailStatus">{notice}</div>}
+ <div className="dialogFoot"><button disabled={busy} className={'basic '+(saved?'chosen':'')} onClick={save}><Bookmark size={17} fill={saved?'currentColor':'none'}/>{saved?'已收藏':'收藏项目'}</button><a className="primary" href={'https://github.com/'+repo.name} target="_blank" rel="noreferrer">在 GitHub 打开</a></div>
  </Dialog>
 }
 export function About({row,close}:{row:Row;close:()=>void}){
@@ -125,7 +126,7 @@ export function About({row,close}:{row:Row;close:()=>void}){
  <h3>增长率如何计算？</h3><p>新增 Star ÷（当前总数 − 新增 Star）。这是用榜单数字估算的相对增幅，未校正取消星标的影响。基数为零时不计算百分比。</p>
  <h3>总星榜与历史快照</h3>
  <p>总榜优先使用 GitHub 搜索返回的 100 个高星公开仓库。「较昨日」比较两个相邻日期的总数，缺少记录时显示横线。快照按北京时间归档，每天保留最后一次成功结果。</p>
- <p>页面可见时每 10 分钟检查一次。GitHub 可能有缓存或限流，更新失败时保留原有数据和时间。早期快照来自 GitHub Trending、Tierlist 和 GitHub Top Repos，收录范围较小。收藏保存在当前浏览器内。</p>
+ <p>页面可见时每 10 分钟检查一次。GitHub 可能有缓存或限流，更新失败时保留原有数据和时间。早期快照来自 GitHub Trending、Tierlist 和 GitHub Top Repos，收录范围较小。游客收藏只保存在当前浏览器中。登录 GitHub 后，账号收藏可跨设备同步，不会修改 GitHub Star。</p>
  <div className="source"><History size={16}/>{prettyDay(row.day)} · <a href={srcURL(row)} target="_blank" rel="noreferrer">{srcText(row)}</a></div>
  </Dialog>
 }
