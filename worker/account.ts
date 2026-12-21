@@ -26,6 +26,8 @@ function redirect(to:string,...cookies:string[]){
 const encode=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 const random=()=>encode(crypto.getRandomValues(new Uint8Array(32)))
 const sha=async(value:string)=>encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))))
+// Sessions belong to a single origin, including after a hostname change.
+const sessionKey=(req:Request,token:string)=>sha(new URL(req.url).origin+'\n'+token)
 const valid=(value:string)=>typeof value==='string'&&/^[\w-]{43}$/.test(value)
 const abortLogin=(reason='failed')=>redirect('/?login='+reason,cookie(FLOW,'',0))
 const appReady=(env:Cloudflare.Env,origin:string)=>!!(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.APP_ORIGIN===origin)
@@ -68,8 +70,8 @@ async function login(req:Request,env:Cloudflare.Env,url:URL) {
     const old=readCookie(req,SESSION)
     await env.DB.batch([
       env.DB.prepare('INSERT INTO accounts(github_id,login,created_at) VALUES(?,?,?) ON CONFLICT(github_id) DO UPDATE SET login=excluded.login').bind(id,login,now),
-      env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(valid(old)?await sha(old):''),
-      env.DB.prepare('INSERT INTO sessions(token_hash,github_id,expires_at) VALUES(?,?,?)').bind(await sha(token),id,now+age*1000)
+      env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(valid(old)?await sessionKey(req,old):''),
+      env.DB.prepare('INSERT INTO sessions(token_hash,github_id,expires_at) VALUES(?,?,?)').bind(await sessionKey(req,token),id,now+age*1000)
     ])
     return redirect('/?login=ok',cookie(FLOW,'',0),cookie(SESSION,token,age))
   }catch{return abortLogin()}
@@ -79,7 +81,7 @@ async function getAccount(req:Request,db:D1Database){
   const raw=readCookie(req,SESSION)
   if(!valid(raw))return null
   return db.prepare('SELECT a.github_id AS id,a.login FROM accounts a JOIN sessions s ON s.github_id=a.github_id WHERE s.token_hash=? AND s.expires_at>?')
-    .bind(await sha(raw),Date.now()).first<Account>()
+    .bind(await sessionKey(req,raw),Date.now()).first<Account>()
 }
 
 async function favorites(db:D1Database,owner:number):Promise<Saved[]>{
@@ -124,7 +126,7 @@ export async function accounts(req:Request,env:Cloudflare.Env,url:URL):Promise<R
   // Cookie changes affect every tab. Never apply a stale tab's edits to another account.
   if(req.headers.get('x-starflow-account')!==String(user.id))return fail(409)
   if(path==='/auth/logout'){
-    await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(readCookie(req,SESSION))).run()
+    await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sessionKey(req,readCookie(req,SESSION))).run()
     const res=respond({ok:true})
     res.headers.append('Set-Cookie',cookie(SESSION,'',0))
     res.headers.append('Set-Cookie',cookie(FLOW,'',0))

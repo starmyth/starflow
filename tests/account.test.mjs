@@ -58,8 +58,15 @@ async function setup(t){
     assert.match(result.headers.get('cache-control'),/no-store/)
     return cookie(result,'__Host-starflow')
  }
- return {db,call,me,change,login}
+ return {db,call,me,change,login,mf}
 }
+test('a session belongs to the origin that issued it',async t=>{
+ const {mf,me,login}=await setup(t)
+ const jar=await login('alice')
+ assert.equal((await me(jar)).user.login,'alice')
+ const other=await mf.dispatchFetch('https://another.test/api/me',{headers:{cookie:jar}})
+ assert.deepEqual(await other.json(),{user:null,loginEnabled:false,favorites:[]})
+})
 test('streaming favorites handle split UTF-8 and reject oversized writes',async t=>{
  const {call,me,login}=await setup(t)
  const session=await login('alice')
