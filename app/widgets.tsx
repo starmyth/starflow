@@ -1,8 +1,9 @@
 'use client'
 import React,{useEffect,useState,useRef} from 'react'
 import {Bookmark,Check,ChevronDown,ChevronLeft,ChevronRight,Info, X,Star,GitFork,History} from 'lucide-react'
-import {type Repo,type Point,type Row,srcURL,srcText,number,delta,rate,names,prettyDay} from '@/lib/model'
+import {type Point,type Row,srcURL,srcText,number,delta,rate,names,prettyDay,dailyKey} from '@/lib/model'
 import {describe} from '@/lib/describe'
+import type {Saved} from '../lib/favorites'
 
 const colors:Record<string,string>={TypeScript:'#3178c6',JavaScript:'#f1da3c',Python:'#3572a5',Rust:'#db906d','C++':'#f34b7d',Go:'#00add8',HTML:'#e34c26',Java:'#b07219',Kotlin:'#a97bff',Shell:'#89c44c',C:'#555',Dart:'#00b4ab',Swift:'#f05138','C#':'#178600',Ruby:'#a90f16',Vue:'#41b883',PHP:'#4f5d95',CSS:'#683b7e',Markdown:'#5867a4','Jupyter Notebook':'#da5b0b',Lua:'#0b16a1'}
 export function Language({lang}:{lang:string}){
@@ -88,28 +89,35 @@ function Chart({list,counts}:{list:Point[];counts:boolean}){
  <details><summary>查看逐日数据</summary><div className="values">{list.toReversed().map(([d,n])=><div key={d}><span>{d}</span><b>{number(n)}</b></div>)}</div></details>
  </div>
 }
-export function Details({busy,notice,repo,row,saved,save,close}:{busy:boolean;notice:string;repo:Repo;row:Row;saved:boolean;save:()=>void;close:()=>void}){
+export function Details({busy,notice,repo,saved,save,close}:{busy:boolean;notice:string;repo:Saved;saved:boolean;save:()=>void;close:()=>void}){
  const [history,setHistory]=useState<{totals:Point[];points:Point[]}|null>(null)
  const [counts,setCounts]=useState(false)
- const day=repo.snapshot||row.day
+ const day=repo.snapshot||dailyKey()
+ const direct=repo.board==='github'||!!repo.trail?.length
  useEffect(()=>{
+  if(direct){
+   setHistory({points:[],totals:repo.trail||[]});setCounts(true)
+   return
+  }
   const ctrl=new AbortController()
   fetch('/api/history?name='+encodeURIComponent(repo.name)+'&day='+day,{signal:ctrl.signal}).then(r=>r.json() as Promise<{totals:Point[];points:Point[]}>).then(h=>{setHistory(h);setCounts(!h?.points?.length)}).catch(()=>{if(!ctrl.signal.aborted)setHistory({totals:[],points:[]})})
   return ()=>ctrl.abort()
- },[repo.name,day])
+ },[repo.name,day,direct,repo.trail])
  const series=counts?history?.totals:history?.points
  const summary=describe(repo.name,repo.desc)
  return <Dialog close={close} title={repo.name}>
- <div className="repoTitle"><Avatar name={repo.name}/><div><h2>{repo.name}</h2><div className="lineInfo"><Language lang={repo.lang}/><span>{day}</span>{repo.forks!=null&&<span><GitFork size={15}/>{number(repo.forks)}</span>}</div></div></div>
+ <div className="repoTitle"><Avatar name={repo.name}/><div><h2>{repo.name}</h2><div className="lineInfo"><Language lang={repo.lang}/><span>{day}</span>{!direct&&repo.forks!=null&&<span><GitFork size={15}/>{number(repo.forks)}</span>}</div></div></div>
  {summary&&<p>{summary}</p>}
  {repo.desc&&summary!==repo.desc&&<details><summary>查看仓库原文</summary><p>{repo.desc}</p></details>}
  <div className="figures">
  <div>Star 总数<b><Star size={17} className="yellow"/>{number(repo.stars)}</b></div>
- <div>{row.board==='top'?'较前一日':names[row.board]+'新增'}<b className="positive">{repo.add!=null?delta(repo.add):'—'}</b></div>
- <div>增长率<b>{rate(repo)}</b></div>
+ {direct?<><div>Fork 数<b>{repo.forks==null?'—':number(repo.forks)}</b></div>
+ <div>最近推送<b className="pushDay">{repo.pushed||'—'}</b></div></>:<>
+ <div>{repo.board==='top'?'较前一日':repo.board!=='github'&&names[repo.board]+'新增'}<b className="positive">{repo.add!=null?delta(repo.add):'—'}</b></div>
+ <div>增长率<b>{rate(repo)}</b></div></>}
  </div>
  <div className="chartTitle"><h3>Star 变化</h3>{!!history?.points.length && history.totals.length>1&&<div className="segments"><button className={!counts?'active':''} onClick={()=>setCounts(false)}>每日新增</button><button className={counts?'active':''} onClick={()=>setCounts(true)}>累计快照</button></div>}</div>
- {!history?<div className="loading"><span className="spinner"/>正在读取历史数据</div>:series&&series.length>(counts?1:0)?<><Chart key={String(counts)} list={series} counts={counts}/><span className="hint">{counts?'仅显示收录该仓库的快照日期。':'GitHub 星标历史中的每日计数，最多展示最近 30 个完整日。'}</span></>:<p className="waiting">暂时没有足够的历史记录。积累两天快照后即可查看累计趋势。</p>}
+ {!history?<div className="loading"><span className="spinner"/>正在读取历史数据</div>:series&&series.length>(counts?1:0)?<><Chart key={String(counts)} list={series} counts={counts}/><span className="hint">{counts?(direct?'显示云端收藏最近 30 个有记录的日期。':'仅显示收录该仓库的快照日期。'):'GitHub 星标历史中的每日计数，最多展示最近 30 个完整日。'}</span></>:<p className="waiting">{direct?'加入云端收藏后开始定期追踪，积累两次记录即可查看趋势。':'暂时没有足够的历史记录。积累两天快照后即可查看累计趋势。'}</p>}
  {notice&&<div role="status" className="detailStatus">{notice}</div>}
  <div className="dialogFoot"><button disabled={busy} className={'basic '+(saved?'chosen':'')} onClick={save}><Bookmark size={17} fill={saved?'currentColor':'none'}/>{saved?'已收藏':'收藏项目'}</button><a className="primary" href={'https://github.com/'+repo.name} target="_blank" rel="noreferrer">在 GitHub 打开</a></div>
  </Dialog>
@@ -124,6 +132,8 @@ export function About({row,close}:{row:Row;close:()=>void}){
  <p>按 GitHub Trending 标注的日、周、月新增 Star 排序。定期读取综合榜和多个语言分榜，同名仓库去重后优先采用综合榜数字。只覆盖入选项目，语言筛选在收录范围内生效。</p>
  {row.source.startsWith('trending:')&&<p>{names[row.board]}榜收录了 {row.items.length} 个项目，来自{coverage.map((lang,i)=><React.Fragment key={lang}>{i?'、':''}<a href={'https://github.com/trending'+(lang==='综合榜'?'':'/'+encodeURIComponent(lang.toLowerCase()))+'?since='+row.board} target="_blank" rel="noreferrer">{lang}</a></React.Fragment>)}。</p>}
  <h3>增长率如何计算？</h3><p>新增 Star ÷（当前总数 − 新增 Star）。这是用榜单数字估算的相对增幅，未校正取消星标的影响。基数为零时不计算百分比。</p>
+ <h3>搜索与收藏追踪</h3>
+ <p>GitHub 全站搜索按需查询公开仓库。历史收录检索星流保存的榜单快照。云端收藏分批更新 Star 和 Fork 数，仅向 GitHub 查询公开仓库名。游客收藏留在本机。</p>
  <h3>总星榜与历史快照</h3>
  <p>总榜优先使用 GitHub 搜索返回的 100 个高星公开仓库。「较昨日」比较两个相邻日期的总数，缺少记录时显示横线。快照按北京时间归档，每天保留最后一次成功结果。</p>
  <p>页面可见时每 10 分钟检查一次。GitHub 可能有缓存或限流，更新失败时保留原有数据和时间。早期快照来自 GitHub Trending、Tierlist 和 GitHub Top Repos，收录范围较小。游客收藏只保存在当前浏览器中。登录 GitHub 后，账号收藏可跨设备同步，不会修改 GitHub Star。</p>

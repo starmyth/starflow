@@ -87,3 +87,7 @@ const summaries: Record<string,string> = {
  'commaai/openpilot':'面向驾驶辅助系统的开源软件平台。'
 }
 export function describe(name:string,original?:string){return summaries[name.toLowerCase()]||original||''}
+
+export function summaryMatches(query:string){
+  return Object.keys(summaries).filter(key=>summaries[key].toLowerCase().includes(query))
+}

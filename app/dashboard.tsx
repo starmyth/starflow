@@ -4,12 +4,14 @@ import {ArrowDown,ArrowUp,ArrowDownUp,Bookmark,CalendarDays,ChartNoAxesCombined,
 import {type Repo,type Row,type Board,type PageData,pct,names,number,delta,rate,srcText,srcURL,prettyDay,dailyKey} from '@/lib/model'
 import {Avatar,Language,Mark,Details,About,Menu,Pager} from './widgets'
 import {describe} from '@/lib/describe'
-type View='home'|'saved'|'past'
+import {Discover} from './discover'
+import type {Scope} from '../lib/search'
+type View='home'|'saved'|'past'|'discover'
 type Measure='stars'|'add'|'pct'|'forks'
 import type {Saved} from '../lib/favorites'
 import {useFavorites} from './use-favorites'
 import {AccountButton,AccountPanel} from './account'
-const tabs=[['home','排行榜'],['saved','我的收藏'],['past','历史榜单']] as const
+const tabs=[['home','排行榜'],['discover','仓库搜索'],['saved','我的收藏'],['past','历史榜单']] as const
 const periods=['daily','weekly','monthly'] as const
 const size=12
 function timeOf(r:Row){
@@ -39,7 +41,9 @@ export default function Dashboard({initial}:{initial:PageData}){
  const [language,setLanguage]=useState('全部语言')
  const [page,setPage]=useState(1)
  const [dark,setDark]=useState(false)
- const [detail,setDetail]=useState<{repo:Repo;row:Row}>()
+ const [detail,setDetail]=useState<Saved>()
+ const [searchStart,setStart]=useState<{scope:Scope;q:string}>({scope:'github',q:''})
+ const discover=view==='discover'
  const [about,showAbout]=useState(false)
  const [notice,tell]=useState('')
  const list=useRef<HTMLDivElement>(null)
@@ -79,7 +83,12 @@ export default function Dashboard({initial}:{initial:PageData}){
    setDark(localStorage.getItem('starflow.theme')==='dark')
   }catch{}
   function shortcut(e:KeyboardEvent){
-   if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!document.querySelector('dialog[open]')&&document.activeElement!==input.current){e.preventDefault();input.current?.focus()}
+   if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!document.querySelector('dialog[open]')&&
+     !document.activeElement?.matches('input,textarea,select')){
+     e.preventDefault()
+     const box=input.current||document.querySelector<HTMLInputElement>('.findLine input')
+     box?.focus()
+   }
    if(e.key==='Escape'&&document.activeElement===input.current){setQuery('');input.current?.blur()}
   }
   function poll(){if(!document.hidden&&Date.now()-tick.current>=599500)void sync()}
@@ -103,21 +112,30 @@ export default function Dashboard({initial}:{initial:PageData}){
   setSort(defaultMeasure(b));setAsc(false);setPage(1);setLanguage('全部语言')
   if(!keepQuery)setQuery('')
  }
+ function discoverFrom(scope:Scope,q=''){
+  setStart({scope,q:q.trim()})
+  setView('discover')
+  setQuery('')
+  window.scrollTo(0,0)
+ }
  function navigate(v:View){
+  if(v==='discover'){discoverFrom('github');return}
   if(v==='past'){setDay(recorded.find(d=>d<dailyKey())||recorded[0]);setPast(undefined)}
   mode(v==='past'?'daily':v==='saved'?'daily':board);if(v==='saved')setSort('stars')
   setView(v)
  }
- function star(repo:Repo,b:Board){
+ function star(repo:Repo,b:Saved['board']){
   account.toggle({...repo,board:b,snapshot:repo.snapshot||source.day})
  }
  function changeSort(m:Measure){setAsc(m===sort?!asc:false);setSort(m);setPage(1)}
  function theme(){setDark(!dark);try{localStorage.setItem('starflow.theme',!dark?'dark':'light')}catch{}}
  function goDay(d:string){if(d&&d!==day){setDay(d);setPage(1);setLanguage('全部语言');setLoading(true)}}
  const repos=saved?favorites.map(f=>{
-  const hit=live.rows.find(r=>r.board===f.board)
-  const r=hit?.items.find(r=>key(r)===key(f))
-  return r?{...r,board:f.board,snapshot:hit!.day}:f
+  const hit=live.rows.filter(b=>b.at>(f.refreshedAt||0)&&b.day>=(f.snapshot||'')&&
+    b.items.some(r=>key(r)===key(f))).sort((a,b)=>b.at-a.at)[0]
+  if(!hit)return f
+  const r=hit.items.find(r=>key(r)===key(f))!
+  return {...f,...r,add:r.add,board:hit.board,snapshot:hit.day}
  }):row?.items||[]
  const langs=Array.from(new Set(repos.map(r=>r.lang||'未标注'))).sort()
  const applies=langs.includes(language)?language:'全部语言'
@@ -141,14 +159,19 @@ export default function Dashboard({initial}:{initial:PageData}){
  return <div className={'app'+(dark?' dark':'')}>
  <header><div className="wrap headerWrap">
  <button className="brand" onClick={()=>{mode('daily');setView('home')}} aria-label="StarFlow 首页"><img src="/favicon.svg" alt="" width={39} height={36}/>StarFlow</button>
- <nav>{tabs.map(([v,name])=><button key={v} className={view===v?'selected':''} onClick={()=>{if(view!==v)navigate(v)}} aria-current={view===v?'page':undefined}>{v==='saved'?<Bookmark/>:v==='past'?<History/>:<ChartNoAxesCombined/>}{name}</button>)}</nav>
- <div className="actions"><div className="search"><Search size={18}/><input ref={input} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} placeholder="搜索仓库或作者" aria-label="搜索仓库或作者"/>{query?<button aria-label="清空搜索" onClick={()=>{setQuery('');setPage(1);input.current?.focus()}}><X size={16}/></button>:<kbd>/</kbd>}</div>
+ <nav>{tabs.map(([v,name])=><button key={v} className={view===v?'selected':''} onClick={()=>{if(view!==v)navigate(v)}} aria-current={view===v?'page':undefined}>{v==='saved'?<Bookmark/>:v==='past'?<History/>:v==='discover'?<Search/>:<ChartNoAxesCombined/>}{name}</button>)}</nav>
+ <div className="actions">{!discover&&<div className="search"><Search size={18}/><input ref={input} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} placeholder={saved?'筛选我的收藏':'筛选当前榜单'} aria-label="搜索仓库或作者" maxLength={2048}
+ onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&query.trim()&&!saved)discoverFrom(historical?'history':'github',query)}}/>{query?<button aria-label="清空搜索" onClick={()=>{setQuery('');setPage(1);input.current?.focus()}}><X size={16}/></button>:<kbd>/</kbd>}</div>}
  <button className="square theme" title={dark?'切换浅色模式':'切换深色模式'} aria-label={dark?'切换浅色模式':'切换深色模式'} onClick={theme}>{dark?<Sun/>:<Moon/>}</button>
  <button className="square dataBtn" title="数据说明" aria-label="数据说明" onClick={()=>showAbout(true)}><Info/></button>
  <AccountButton state={account}/>
  </div>
  </div></header>
  <main className="wrap">
+ {discover?<Discover start={searchStart} disabled={account.busy||!account.ready} saved={isSaved}
+   toggle={account.toggle} open={setDetail} past={(date,b)=>{
+     setPast(undefined);setLoading(true);setDay(date);mode(b);setView('past');window.scrollTo(0,0)
+   }}/>:<>
  <section className="hero">
  <h1>{saved?'我的收藏':historical?'历史榜单':'GitHub 开源风向榜'}</h1>
  <p>{saved?'把值得持续关注的开源项目留在这里。':historical?'按日期回看已收录的 GitHub 热门项目。':'追踪全球热门仓库，发现增长最快的开源项目'}</p>
@@ -161,16 +184,22 @@ export default function Dashboard({initial}:{initial:PageData}){
  </section>
  {saved&&account.ready&&<div className="syncBar">
    <div><strong>{account.user?'@'+account.user.login:'游客收藏'}</strong>
-   <span>{!account.user?'登录后可在手机和电脑上同步收藏。':account.offline?'暂时无法同步，请重试。':account.candidates.length?'本机有 '+account.candidates.length+' 个游客收藏可合并。':'已开启跨设备同步'}</span></div>
+   <span>{!account.user?'登录后可跨设备同步并追踪收藏。':account.offline?'暂时无法同步，请重试。':account.candidates.length?'本机有 '+account.candidates.length+' 个游客收藏可合并。':'已开启跨设备同步，定期更新仓库数据。'}</span></div>
    <button onClick={()=>account.openAccount(true)}>{account.user?(account.candidates.length?'查看并合并':'管理账号'):'GitHub 登录'}</button>
  </div>}
  {historical&&<div className="datesBar"><button className="square" disabled={index===recorded.length-1} onClick={()=>goDay(recorded[index+1])} aria-label="上一日"><ChevronLeft/></button><Menu value={day} change={goDay} label="选择快照日期" icon={<CalendarDays size={16}/>} options={recorded} kind="calendar"/><button className="square" disabled={index<=0} onClick={()=>goDay(recorded[index-1])} aria-label="下一日"><ChevronRight/></button><span>已收录 {recorded.length} 天</span></div>}
+ {q&&!saved&&<div className="expandSearch">
+  <span>当前榜单匹配 {filtered.length} 个仓库</span>
+  <button onClick={()=>discoverFrom('github',query)}>搜索 GitHub 全站</button>
+  <button onClick={()=>discoverFrom('history',query)}>搜索全部历史</button>
+ </div>}
  <div ref={list} className="controls">
  {saved?<h2>已收藏的仓库</h2>:<div className="tabs">
  <button className={!top?'selected':''} onClick={()=>{if(top||sort!=='add'||asc)mode(period,true)}} aria-pressed={!top}><Flame size={21} className="fire"/>涨星榜</button>
  <button className={top?'selected':''} onClick={()=>{if(!top||sort!=='stars'||asc)mode('top',true)}} aria-pressed={top}><Star size={20} className="yellow"/>总星榜</button>
  </div>}
  <div className="filters">
+ {saved&&<button className="importLink" onClick={()=>discoverFrom('github')}><Search size={16}/>搜索或导入</button>}
  {!top&&!saved&&<div className="segments">{periods.map(b=><button key={b} className={board===b?'active':''} aria-pressed={board===b} onClick={()=>mode(b,true)}>{names[b]}</button>)}</div>}
  <Menu kind="langs" label="筛选编程语言" options={['全部语言',...langs]} value={applies} change={s=>{setLanguage(s);setPage(1)}} icon={<CodeXml size={17}/>}/>
  </div>
@@ -180,7 +209,7 @@ export default function Dashboard({initial}:{initial:PageData}){
  <span className="rank">排名</span><span className="repoHead">仓库{!saved&&!top&&<span className="mobileSort">{heading("pct","增长率")}</span>}</span><span className="langCol">编程语言</span>
  <span className="stars">{heading('stars','Star 总数')}</span>
  <span className="adds">{saved?heading('forks','Fork 数'):heading('add',top?'较昨日':names[board]+'新增')}</span>
- <span className="ratio">{top?heading('forks','Fork 数'):saved?'收录日期':heading('pct','增长率')}</span>
+ <span className="ratio">{top?heading('forks','Fork 数'):saved?'数据日期':heading('pct','增长率')}</span>
  <span className="book">收藏</span>
  </div>
  {showLoading?<div className="empty"><span className="spinner"/>正在读取快照</div>:historical&&(fail||!row)?<div className="empty"><History size={32}/><h3>{fail?'快照加载失败':'当天未收录这一榜单'}</h3><button className="basic" onClick={()=>{mode('daily');if(fail)navigate('home')}}>{fail?'返回排行榜':'查看当日涨星榜'}</button></div>:showRows.length?showRows.map((r,i)=>{
@@ -188,7 +217,7 @@ export default function Dashboard({initial}:{initial:PageData}){
  const boardFor=saved?(r as Saved).board:board
  const value=pct(r)
  const [owner,project]=r.name.split('/')
- const open=()=>setDetail({repo:r,row:saved?{...source,board:boardFor,day:r.snapshot||source.day}:source})
+ const open=()=>setDetail({...r,board:boardFor,snapshot:r.snapshot||source.day})
  return <article key={r.name} className="repo grid" onClick={open}>
  <div className="rank"><Mark n={start+i+1}/></div>
  <div className="project"><Avatar key={owner} name={r.name}/><div className="bio">
@@ -207,15 +236,16 @@ export default function Dashboard({initial}:{initial:PageData}){
  </div>
  <div className="book"><button disabled={account.busy||!account.ready} className={'square save '+(has?'on':'')} aria-label={(has?'取消收藏 ':'收藏 ')+r.name} aria-pressed={has} title={has?'取消收藏':'收藏项目'} onClick={e=>{e.stopPropagation();star(r,boardFor)}}><Bookmark size={19} fill={has?'currentColor':'none'}/></button></div>
  </article>}):<div className="empty">
- {saved&&!account.ready?<span className="spinner"/>:saved&&!favorites.length?<><Bookmark size={35}/><h3>还没有收藏的项目</h3><p>点击仓库右侧的书签，就能在这里找到它。</p><button className="primary" onClick={()=>navigate('home')}>浏览排行榜</button></>:<><Search size={30}/><h3>没有找到匹配的仓库</h3>
+ {saved&&!account.ready?<span className="spinner"/>:saved&&!favorites.length?<><Bookmark size={35}/><h3>还没有收藏的项目</h3><p>搜索公开仓库或粘贴链接，点击书签即可收藏。</p><button className="primary" onClick={()=>discoverFrom('github')}>搜索 GitHub 仓库</button></>:<><Search size={30}/><h3>没有找到匹配的仓库</h3>
  <div className="alternatives">{q&&!saved&&other.map(o=><button className="basic" onClick={()=>mode(o.board,true)} key={o.board}>查看{o.board==='top'?'总星榜':names[o.board]+'涨星榜'}</button>)}
  <button className="basic" onClick={()=>{setQuery('');setLanguage('全部语言');setPage(1)}}>清空筛选</button></div></>}
  </div>}
  {!showLoading&&!!showRows.length&&<Pager count={filtered.length} size={size} page={current} change={n=>{setPage(n);list.current?.scrollIntoView({block:'start',behavior:'smooth'})}}/>}
  </section>
- <footer><div>{!saved&&row?<><a href={srcURL(row)} rel="noreferrer" target="_blank">{srcText(row)}</a> · {row.day} {top?'· 公开仓库前 100 名':'· 仅统计入选仓库'}</>:'StarFlow · 星流'}</div><div className="footerLinks"><a href="https://github.com/starmyth/starflow" target="_blank" rel="noreferrer">GitHub 源码</a><button onClick={()=>showAbout(true)}><Info size={15}/>数据说明</button></div></footer>
+ </>}
+ <footer><div>{!discover&&!saved&&row?<><a href={srcURL(row)} rel="noreferrer" target="_blank">{srcText(row)}</a> · {row.day} {top?'· 公开仓库前 100 名':'· 仅统计入选仓库'}</>:'StarFlow · 星流'}</div><div className="footerLinks"><a href="https://github.com/starmyth/starflow" target="_blank" rel="noreferrer">GitHub 源码</a><button onClick={()=>showAbout(true)}><Info size={15}/>数据说明</button></div></footer>
  </main>
- {detail&&<Details busy={account.busy||!account.ready} notice={notice} repo={detail.repo} row={detail.row} saved={isSaved(detail.repo)} save={()=>star(detail.repo,detail.row.board)} close={()=>setDetail(undefined)}/>}
+ {detail&&<Details busy={account.busy||!account.ready} notice={notice} repo={detail} saved={isSaved(detail)} save={()=>star(detail,detail.board)} close={()=>setDetail(undefined)}/>}
  <AccountPanel state={account}/>
  {about&&<About row={source} close={()=>showAbout(false)}/>}
  {notice&&<div role="status" className="toast">{notice.includes('收藏')&&<Check size={17}/>}{notice}</div>}

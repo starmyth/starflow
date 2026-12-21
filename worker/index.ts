@@ -1,3 +1,5 @@
+import {search} from './search'
+import {refreshFavorites} from './tracking'
 import {accounts} from './account'
 import {WorkerEntrypoint} from 'cloudflare:workers'
 import {read, update} from '../lib/boards'
@@ -43,6 +45,7 @@ export default {
       try{return await accounts(request,_env,url)}catch{return Response.json({error:503},{status:503,headers:{'Cache-Control':'private, no-store'}})}
     }
     try {
+      if(url.pathname==='/api/search')return await search(request,_env.DB)
       if(url.pathname==='/api/board')return await board(request,url,ctx)
       if(request.method!=='GET')return error(405)
       if(url.pathname==='/api/avatar')return await avatar(request)
@@ -54,6 +57,7 @@ export default {
     }
   },
   async scheduled(_event:ScheduledController,_env:Cloudflare.Env,ctx:ExecutionContext) {
+    if(_event.cron==="17 * * * *")return refreshFavorites(_env.DB)
     ctx.waitUntil(_env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(Date.now()).run())
     const result=await update(true, reader(ctx))
     if(result.errors?.length) {

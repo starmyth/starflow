@@ -1,3 +1,4 @@
+import {readBody} from './body'
 import { cleanItem, repoKey, uniqueItems, type Account, type Saved } from '../lib/favorites'
 import { nameOK } from '../lib/model'
 
@@ -89,27 +90,6 @@ async function favorites(db:D1Database,owner:number):Promise<Saved[]>{
   return result.results.map(row=>JSON.parse(row.item) as Saved)
 }
 
-async function readBody(req:Request){
-  if(!req.body||req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return null
-  // Some clients stream request bodies without sending Content-Length.
-  const max=96000
-  if(Number(req.headers.get('content-length'))>max)return null
-  const reader=req.body.getReader()
-  const decoder=new TextDecoder('utf-8',{fatal:true})
-  let size=0,body=''
-  try{
-    for(;;){
-      const {value,done}=await reader.read()
-      if(done)break
-      size+=value.byteLength
-      if(size>max){await reader.cancel();return null}
-      body+=decoder.decode(value,{stream:true})
-    }
-    return JSON.parse(body+decoder.decode()) as {items?:unknown[];name?:string}
-  }catch{return null}
-  finally{reader.releaseLock()}
-}
-
 export async function accounts(req:Request,env:Cloudflare.Env,url:URL):Promise<Response>{
   const path=url.pathname,db=env.DB
   if(path==='/auth/github'||path===callbackPath)return login(req,env,url)
@@ -132,7 +112,7 @@ export async function accounts(req:Request,env:Cloudflare.Env,url:URL):Promise<R
     res.headers.append('Set-Cookie',cookie(FLOW,'',0))
     return res
   }
-  const data=await readBody(req)
+  const data=await readBody(req,96000) as {items?:unknown[];name?:string}|null
   if(!data)return fail(400)
   if(req.method==='DELETE'){
     if(typeof data.name!=='string'||!nameOK(data.name))return fail(400)

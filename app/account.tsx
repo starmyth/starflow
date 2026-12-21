@@ -39,7 +39,7 @@ export function AccountPanel({state:s}:{state:State}){
         <button className="continueGuest" onClick={()=>s.openAccount(false)}>继续使用游客收藏</button>
       </>}
       {s.message&&<p role="alert" className="syncError">{s.message}</p>}
-      <p className="privacy">星流只读取 GitHub 公开身份，保存账号 ID、用户名和你选择收藏的项目。收藏不会改变 GitHub Star，也不会公开显示。</p>
+      <p className="privacy">星流只读取 GitHub 公开身份，保存账号 ID、用户名和你选择收藏的项目。星流定期按仓库名查询公开数据，保留最近 30 次追踪记录。收藏不会改变 GitHub Star，也不会公开显示。</p>
     </div>
   </Dialog>
 }

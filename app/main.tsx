@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client'
 import Dashboard from './dashboard'
 import type {PageData} from '../lib/model'
 import './globals.css'
+import './discover.css'
 
 const root = createRoot(document.getElementById('root')!)
 async function start(){

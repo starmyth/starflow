@@ -122,3 +122,15 @@ test('two devices converge after merge, add and delete; signing out ends only th
  await db.prepare('UPDATE sessions SET expires_at=0').run()
  assert.equal((await me(phone)).user,null)
 })
+
+test('unranked repositories sync across devices without accepting client-supplied tracking data',async t=>{
+ const {login,me,change}=await setup(t)
+ const phone=await login('alice'),laptop=await login('alice'),other=await login('bob')
+ const repo={...item,board:'github',pushed:'2026-10-10'}
+ const added=await change(phone,1,'PUT',{items:[{...repo,trail:[['2020-01-01',123]],nextCheck:999,add:5}]})
+ assert.equal(added.status,200)
+ assert.deepEqual((await me(laptop)).favorites,[repo])
+ assert.deepEqual((await me(other)).favorites,[])
+ assert.equal((await change(laptop,1,'DELETE',{name:repo.name})).status,200)
+ assert.deepEqual((await me(phone)).favorites,[])
+})
